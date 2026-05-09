@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="ko">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>SmartThings 공기청정기</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo",
+                         "Pretendard", Roboto, sans-serif;
+            background: linear-gradient(135deg, #1e3a8a 0%, #0f172a 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            color: #f1f5f9;
+        }
+
+        .card {
+            width: 100%;
+            max-width: 420px;
+            background: rgba(15, 23, 42, 0.65);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(148, 163, 184, 0.2);
+            border-radius: 24px;
+            padding: 40px 32px;
+            box-shadow: 0 30px 60px rgba(0, 0, 0, 0.4);
+        }
+
+        h1 {
+            font-size: 22px;
+            font-weight: 600;
+            text-align: center;
+            margin-bottom: 6px;
+        }
+
+        .subtitle {
+            font-size: 13px;
+            color: #94a3b8;
+            text-align: center;
+            margin-bottom: 32px;
+        }
+
+        .status-display {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin-bottom: 32px;
+        }
+
+        .indicator {
+            width: 100px;
+            height: 100px;
+            border-radius: 50%;
+            background: #334155;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 36px;
+            margin-bottom: 16px;
+            transition: all 0.4s ease;
+            border: 4px solid #475569;
+        }
+
+        .indicator.on {
+            background: radial-gradient(circle at 30% 30%, #34d399, #059669);
+            border-color: #6ee7b7;
+            box-shadow: 0 0 32px rgba(52, 211, 153, 0.6);
+        }
+
+        .indicator.off {
+            background: #1e293b;
+            border-color: #475569;
+        }
+
+        .indicator.loading {
+            background: #334155;
+            border-color: #64748b;
+            animation: pulse 1.2s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 0.6; }
+            50% { opacity: 1; }
+        }
+
+        .status-text {
+            font-size: 18px;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+        }
+
+        .status-text.on { color: #34d399; }
+        .status-text.off { color: #94a3b8; }
+        .status-text.error { color: #f87171; }
+
+        .buttons {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+
+        button {
+            padding: 14px 20px;
+            border: none;
+            border-radius: 12px;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.1s ease, opacity 0.2s ease;
+            font-family: inherit;
+        }
+
+        button:active:not(:disabled) {
+            transform: scale(0.97);
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .btn-on {
+            background: #10b981;
+            color: white;
+        }
+
+        .btn-on:hover:not(:disabled) { background: #059669; }
+
+        .btn-off {
+            background: #475569;
+            color: white;
+        }
+
+        .btn-off:hover:not(:disabled) { background: #334155; }
+
+        .btn-refresh {
+            width: 100%;
+            background: transparent;
+            color: #94a3b8;
+            border: 1px solid #334155;
+        }
+
+        .btn-refresh:hover:not(:disabled) {
+            background: rgba(148, 163, 184, 0.1);
+            color: #f1f5f9;
+        }
+
+        .message {
+            margin-top: 20px;
+            padding: 12px 16px;
+            border-radius: 10px;
+            font-size: 13px;
+            text-align: center;
+            background: rgba(248, 113, 113, 0.1);
+            border: 1px solid rgba(248, 113, 113, 0.3);
+            color: #fca5a5;
+            display: none;
+        }
+
+        .message.visible { display: block; }
+
+        .footer {
+            margin-top: 24px;
+            text-align: center;
+            font-size: 11px;
+            color: #64748b;
+            letter-spacing: 0.5px;
+        }
+    </style>
+</head>
+<body>
+<main class="card">
+    <h1>공기청정기</h1>
+    <p class="subtitle">SmartThings PoC · Spring Boot</p>
+
+    <div class="status-display">
+        <div id="indicator" class="indicator loading">
+            <span id="indicator-icon">…</span>
+        </div>
+        <div id="status-text" class="status-text">상태 확인 중…</div>
+    </div>
+
+    <div class="buttons">
+        <button id="btn-on" class="btn-on" type="button">켜기</button>
+        <button id="btn-off" class="btn-off" type="button">끄기</button>
+    </div>
+
+    <button id="btn-refresh" class="btn-refresh" type="button">상태 새로고침</button>
+
+    <div id="message" class="message"></div>
+
+    <div class="footer">POST /api/purifier/{on,off} · GET /api/purifier/status</div>
+</main>
+
+<script>
+    const indicator = document.getElementById('indicator');
+    const indicatorIcon = document.getElementById('indicator-icon');
+    const statusText = document.getElementById('status-text');
+    const btnOn = document.getElementById('btn-on');
+    const btnOff = document.getElementById('btn-off');
+    const btnRefresh = document.getElementById('btn-refresh');
+    const message = document.getElementById('message');
+
+    function setLoading() {
+        indicator.className = 'indicator loading';
+        indicatorIcon.textContent = '…';
+        statusText.className = 'status-text';
+        statusText.textContent = '요청 중…';
+    }
+
+    function applyStatus(isOn) {
+        indicator.className = 'indicator ' + (isOn ? 'on' : 'off');
+        indicatorIcon.textContent = isOn ? '💨' : '·';
+        statusText.className = 'status-text ' + (isOn ? 'on' : 'off');
+        statusText.textContent = isOn ? 'ON' : 'OFF';
+    }
+
+    function showError(text) {
+        indicator.className = 'indicator off';
+        indicatorIcon.textContent = '⚠';
+        statusText.className = 'status-text error';
+        statusText.textContent = '오류';
+        message.textContent = text;
+        message.classList.add('visible');
+    }
+
+    function clearError() {
+        message.classList.remove('visible');
+        message.textContent = '';
+    }
+
+    function setBusy(busy) {
+        btnOn.disabled = busy;
+        btnOff.disabled = busy;
+        btnRefresh.disabled = busy;
+    }
+
+    async function refreshStatus() {
+        clearError();
+        setBusy(true);
+        setLoading();
+        try {
+            const res = await fetch('/api/purifier/status');
+            if (!res.ok) {
+                const body = await res.json().catch(() => ({}));
+                throw new Error(body.message || `HTTP ${res.status}`);
+            }
+            const data = await res.json();
+            applyStatus(Boolean(data.on));
+        } catch (e) {
+            showError(e.message || '상태를 가져올 수 없습니다.');
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    async function sendCommand(command) {
+        clearError();
+        setBusy(true);
+        setLoading();
+        try {
+            const res = await fetch(`/api/purifier/${command}`, { method: 'POST' });
+            if (!res.ok) {
+                const body = await res.json().catch(() => ({}));
+                throw new Error(body.message || `HTTP ${res.status}`);
+            }
+            // SmartThings는 ACCEPTED 응답 후 실제 상태 변화에 1~2초 걸림
+            await new Promise(r => setTimeout(r, 1500));
+            await refreshStatus();
+        } catch (e) {
+            showError(e.message || '명령 실패');
+            setBusy(false);
+        }
+    }
+
+    btnOn.addEventListener('click', () => sendCommand('on'));
+    btnOff.addEventListener('click', () => sendCommand('off'));
+    btnRefresh.addEventListener('click', refreshStatus);
+
+    refreshStatus();
+</script>
+</body>
+</html>
